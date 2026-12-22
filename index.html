@@ -11,10 +11,10 @@ button{font:inherit;cursor:pointer}button:disabled{opacity:.55;cursor:default}
 .logo i{width:28px;height:28px;border-radius:8px;background:var(--text);color:#fff;display:grid;place-items:center;font-style:normal;font-size:15px}
 .logo small{font-weight:600;color:var(--sub);font-size:12px;background:var(--bg);padding:3px 8px;border-radius:99px}
 .tabs{display:flex;gap:4px;height:100%}
-.tab{border:0;background:none;padding:0 16px;height:100%;font-weight:600;color:var(--sub);border-bottom:3px solid transparent;display:flex;align-items:center;gap:8px}
+.tab{white-space:nowrap;border:0;background:none;padding:0 11px;height:100%;font-weight:600;color:var(--sub);border-bottom:3px solid transparent;display:flex;align-items:center;gap:8px}
 .tab.on{color:var(--acc);border-color:var(--acc)}
 .dot{background:#DC2626;color:#fff;border-radius:99px;font-size:11px;padding:1px 7px;font-weight:700}
-.sp{flex:1}.me{color:var(--sub);font-size:13px;white-space:nowrap}.out{border:1px solid var(--line);background:#fff;border-radius:9px;padding:7px 13px;font-weight:600}
+.sp{flex:1}.me{color:var(--sub);font-size:13px;white-space:nowrap}.out{white-space:nowrap;border:1px solid var(--line);background:#fff;border-radius:9px;padding:7px 13px;font-weight:600}
 main{max-width:1180px;margin:0 auto;padding:26px 24px 60px}
 h1{font-size:24px;margin:0 0 4px;letter-spacing:-.4px}.lead{color:var(--sub);margin:0 0 18px}
 .seg{display:inline-flex;background:#E4E8F0;border-radius:12px;padding:4px;gap:4px;margin-bottom:18px}
@@ -71,7 +71,7 @@ const SUPABASE_URL = 'https://fgjefexidnumarfwhjav.supabase.co';
 const SUPABASE_ANON = 'sb_publishable_ixrastEDSDfsi_F32kP2_Q_IK4kcpLy';
 // ----
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
-const S = { ready:false, user:null, step:'phone', phone:'', err:'', busy:false, wait:0, main:'operators', sub:{operators:'pending',assets:'pending'}, txf:'All', q:'', data:{}, loading:false, loadErr:'' };
+const S = { ready:false, user:null, step:'phone', phone:'', err:'', busy:false, wait:0, main:'operators', sub:{operators:'pending',assets:'pending',reports:'open'}, txf:'All', q:'', data:{}, loading:false, loadErr:'' };
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const inr = n => '₹' + Number(n || 0).toLocaleString('en-IN');
@@ -130,21 +130,22 @@ async function signOut() { await sb.auth.signOut(); S.user = null; S.step = 'pho
 
 // ---------------------------------------------------------------- data
 const KEYS = { 'operators:pending':['admin_operators', { p_status:'pending' }], 'operators:approved':['admin_operators', { p_status:'approved' }],
-               'assets:pending':['admin_assets', { p_status:'pending' }], 'assets:approved':['admin_assets', { p_status:'approved' }], 'tx':['admin_transactions', {}] };
+               'assets:pending':['admin_assets', { p_status:'pending' }], 'assets:approved':['admin_assets', { p_status:'approved' }], 'tx':['admin_transactions', {}],
+               'pay':['admin_payment_problems', {}], 'reports:open':['admin_reports', { p_status:'open' }], 'reports:closed':['admin_reports', { p_status:'closed' }] };
 async function load(key) {
   const [f, a] = KEYS[key]; const { data, error } = await sb.rpc(f, a);
   if (error) { S.loadErr = error.message; return; }
   S.data[key] = data || []; S.loadErr = '';
 }
 async function loadAll() { S.loading = true; render(); await Promise.all(Object.keys(KEYS).map(load)); S.loading = false; render(); }
-const pend = k => (S.data[k + ':pending'] || []).length;
+const pend = k => (S.data[k + (k === 'reports' ? ':open' : ':pending')] || []).length;
 
 // ---------------------------------------------------------------- screens
 function render() {
   if (!S.ready) { $('#app').innerHTML = ''; return; }
   if (!S.user) return renderLogin();
-  const tabs = [['operators','Operators',pend('operators')], ['assets','Assets',pend('assets')], ['tx','Transactions',0]];
-  $('#app').innerHTML = `<div class="top"><div class="in"><div class="logo"><i>H</i>HeavyHire <small>Admin</small></div><div class="tabs">${tabs.map(t => `<button class="tab ${S.main === t[0] ? 'on' : ''}" onclick="go('${t[0]}')">${t[1]}${t[2] ? `<span class="dot">${t[2]}</span>` : ''}</button>`).join('')}</div><div class="sp"></div><span class="me">${phoneFmt(S.user.phone)}</span><button class="out" onclick="loadAll()">Refresh</button><button class="out" onclick="signOut()">Sign out</button></div></div><main>${S.main === 'tx' ? tx() : list(S.main)}</main>`;
+  const tabs = [['operators','Operators',pend('operators')], ['assets','Assets',pend('assets')], ['pay','Payment problems',(S.data.pay || []).length], ['reports','Reports',pend('reports')], ['tx','Transactions',0]];
+  $('#app').innerHTML = `<div class="top"><div class="in"><div class="logo"><i>H</i>HeavyHire <small>Admin</small></div><div class="tabs">${tabs.map(t => `<button class="tab ${S.main === t[0] ? 'on' : ''}" onclick="go('${t[0]}')">${t[1]}${t[2] ? `<span class="dot">${t[2]}</span>` : ''}</button>`).join('')}</div><div class="sp"></div><span class="me">${phoneFmt(S.user.phone)}</span><button class="out" onclick="loadAll()">Refresh</button><button class="out" onclick="signOut()">Sign out</button></div></div><main>${S.main === 'tx' ? tx() : S.main === 'pay' ? payScreen() : S.main === 'reports' ? reportsScreen() : list(S.main)}</main>`;
 }
 function renderLogin() {
   const otp = S.step === 'otp';
@@ -227,6 +228,59 @@ async function decide(k, id, ok) {
   if (error) { e.textContent = error.message; e.style.display = 'block'; $('#btn-no').disabled = $('#btn-ok').disabled = false; return; }
   closeD(); toast(ok ? 'Approved. The user has been notified.' : 'Rejected. The user has been told why.');
   await Promise.all([load(k + ':pending'), load(k + ':approved')]); render();
+}
+
+// ---------------------------------------------------------------- payment problems + reports
+const REASONS = { fake:'Fake or misleading details', no_show:'Did not show up', rude:'Rude or abusive', money:'Asked for extra money', unsafe:'Unsafe or damaged machine', other:'Something else' };
+const ago = v => { const h = Math.floor((Date.now() - new Date(v)) / 36e5); return h < 1 ? 'just now' : h < 24 ? h + ' h ago' : Math.floor(h / 24) + ' d ago'; };
+function payScreen() {
+  const rows = S.data.pay;
+  const inner = !rows ? `<div class="empty">${S.loadErr ? esc(S.loadErr) : 'Loading…'}</div>` : rows.length ? `<table><thead><tr><th>Booking</th><th>Renter</th><th>Host</th><th class="num">Amount</th><th>UTR</th><th>Reported</th><th></th></tr></thead><tbody>${rows.map(r => `<tr><td><div class="b">${esc(r.code)}</div><div class="s">${esc(r.item)}</div></td><td><div class="b">${esc(r.renter_name)}</div><div class="s">${phoneFmt(r.renter_phone)}</div></td><td><div class="b">${esc(r.host_name)}</div><div class="s">${phoneFmt(r.host_phone)}</div></td><td class="num b">${inr(r.amount)}</td><td>${r.utr ? esc(r.utr) : '<span class="s">None</span>'}</td><td class="s">${ago(r.problem_at)}</td><td class="num"><button class="btn sm" onclick="openPay('${esc(r.booking_id)}')">Review</button></td></tr>`).join('')}</tbody></table>` : `<div class="empty">No payment problems. You're all caught up.</div>`;
+  return `<h1>Payment problems</h1><p class="lead">A renter says they paid but the host says the money did not arrive. HeavyHire never holds the money, so you only decide who is right. Look at the renter's screenshot and UTR, ask the host to check their bank, then decide.</p><div class="card"><div class="scroll">${inner}</div></div>`;
+}
+async function openPay(id) {
+  const r = (S.data.pay || []).find(x => x.booking_id === id); if (!r) return;
+  const kv = [['Booking', esc(r.code) + ' · ' + esc(r.item)], ['Amount', inr(r.amount)], ['Renter', esc(r.renter_name) + ' · ' + phoneFmt(r.renter_phone)], ['Host', esc(r.host_name) + ' · ' + phoneFmt(r.host_phone)], ['Host UPI', r.host_upi ? esc(r.host_upi) : '—'], ['Renter UTR', r.utr ? esc(r.utr) : 'Not given'], ['Renter says paid', when(r.claimed_at)], ['Problem reported', when(r.problem_at)], ['Notes', r.note ? esc(r.note) : '—']];
+  $('#drawer').innerHTML = `<div class="dh"><h2>Payment check · ${esc(r.code)}</h2><button class="x" onclick="closeD()">×</button></div><div class="db">
+    <div class="kv">${kv.map(a => `<div class="k">${a[0]}</div><div>${a[1]}</div>`).join('')}</div>
+    <div class="sec">Renter's payment screenshot</div><div class="doc" id="docbox">${r.proof_path ? '<div class="none" style="color:var(--sub)">Loading screenshot…</div>' : '<div class="none">The renter did not upload a screenshot.</div>'}</div></div>
+    <div class="df"><textarea id="why" placeholder="Note (needed if the money did not arrive; both sides will see it)"></textarea><div class="err" id="derr" style="display:none"></div><div class="row"><button class="btn bad" id="btn-no" onclick="decidePay('${esc(id)}',false)">Money not received</button><button class="btn ok" id="btn-ok" onclick="decidePay('${esc(id)}',true)">Payment confirmed</button></div></div>`;
+  $('#veil').classList.add('on'); $('#drawer').classList.add('on');
+  if (r.proof_path) {
+    const { data, error } = await sb.storage.from('payment-proofs').createSignedUrl(r.proof_path, 600), box = $('#docbox'); if (!box) return;
+    if (error || !data) box.innerHTML = '<div class="none">Could not open the screenshot.</div>';
+    else box.innerHTML = `<img src="${esc(data.signedUrl)}"><div class="cap"><span>Uploaded by the renter</span><a href="${esc(data.signedUrl)}" target="_blank" rel="noopener" style="color:var(--acc);font-weight:600;text-decoration:none">Open full size ↗</a></div>`;
+  }
+}
+async function decidePay(id, ok) {
+  const why = ($('#why').value || '').trim(), e = $('#derr');
+  if (!ok && why.length < 3) { e.textContent = 'Write a short note so both sides know why.'; e.style.display = 'block'; return; }
+  e.style.display = 'none'; $('#btn-no').disabled = $('#btn-ok').disabled = true;
+  const { error } = await sb.rpc('resolve_payment_problem', { p_booking:id, p_confirm:ok, p_note:why || null });
+  if (error) { e.textContent = error.message; e.style.display = 'block'; $('#btn-no').disabled = $('#btn-ok').disabled = false; return; }
+  closeD(); toast(ok ? 'Payment confirmed. Both sides have been notified.' : 'Booking cancelled. Both sides have been notified.');
+  await load('pay'); render();
+}
+function reportsScreen() {
+  const st = S.sub.reports, rows = S.data['reports:' + st], no = pend('reports'), nc = (S.data['reports:closed'] || []).length;
+  const seg = `<div class="seg"><button class="${st === 'open' ? 'on' : ''}" onclick="setSub('reports','open')">Open ${no ? `<span class="dot">${no}</span>` : ''}</button><button class="${st === 'closed' ? 'on' : ''}" onclick="setSub('reports','closed')">Closed · ${nc}</button></div>`;
+  const inner = !rows ? `<div class="empty">${S.loadErr ? esc(S.loadErr) : 'Loading…'}</div>` : rows.length ? `<table><thead><tr><th>Reported</th><th>User reported</th><th>Reason</th><th>Details</th><th>Reported by</th><th>${st === 'open' ? '' : 'Admin note'}</th></tr></thead><tbody>${rows.map(r => `<tr><td class="s">${when(r.created_at)}</td><td><div class="b">${esc(r.reported_name)}</div><div class="s">${phoneFmt(r.reported_phone)} · ${r.reports_against} report${r.reports_against == 1 ? '' : 's'} in total</div></td><td><span class="pill wait">${esc(REASONS[r.reason] || r.reason)}</span></td><td style="max-width:320px;white-space:normal">${r.note ? esc(r.note) : '<span class="s">No details</span>'}${r.context ? `<div class="s">${esc(r.context)}</div>` : ''}</td><td><div class="b">${esc(r.reporter_name)}</div><div class="s">${phoneFmt(r.reporter_phone)}</div></td><td class="${st === 'open' ? 'num' : 's'}">${st === 'open' ? `<button class="btn sm" onclick="openReport('${esc(r.id)}')">Handle</button>` : esc(r.admin_note || '—')}</td></tr>`).join('')}</tbody></table>` : `<div class="empty">No reports here.</div>`;
+  return `<h1>Reports</h1><p class="lead">Users reporting other users. Call both sides if needed, then close the report with a short note. Many reports against one person is the sign to act.</p>${seg}<div class="card"><div class="scroll">${inner}</div></div>`;
+}
+function openReport(id) {
+  const r = (S.data['reports:open'] || []).find(x => x.id === id); if (!r) return;
+  const kv = [['Reported user', esc(r.reported_name) + ' · ' + phoneFmt(r.reported_phone)], ['Reports against', r.reports_against], ['Reason', esc(REASONS[r.reason] || r.reason)], ['Details', r.note ? esc(r.note) : '—'], ['Reported by', esc(r.reporter_name) + ' · ' + phoneFmt(r.reporter_phone)], ['When', when(r.created_at)]];
+  $('#drawer').innerHTML = `<div class="dh"><h2>Report on ${esc(r.reported_name)}</h2><button class="x" onclick="closeD()">×</button></div><div class="db"><div class="kv">${kv.map(a => `<div class="k">${a[0]}</div><div>${a[1]}</div>`).join('')}</div></div>
+    <div class="df"><textarea id="why" placeholder="What you did (for your records, e.g. called both sides, warned the host)"></textarea><div class="err" id="derr" style="display:none"></div><div class="row"><button class="btn ok" id="btn-ok" onclick="closeReport('${esc(id)}')">Close report</button></div></div>`;
+  $('#veil').classList.add('on'); $('#drawer').classList.add('on');
+}
+async function closeReport(id) {
+  const why = ($('#why').value || '').trim(), e = $('#derr');
+  if (why.length < 3) { e.textContent = 'Write a short note first.'; e.style.display = 'block'; return; }
+  e.style.display = 'none'; $('#btn-ok').disabled = true;
+  const { error } = await sb.rpc('close_report', { p_report:id, p_note:why });
+  if (error) { e.textContent = error.message; e.style.display = 'block'; $('#btn-ok').disabled = false; return; }
+  closeD(); toast('Report closed.'); await Promise.all([load('reports:open'), load('reports:closed')]); render();
 }
 // ---------------------------------------------------------------- start
 (async () => { const { data:{ session } } = await sb.auth.getSession(); S.ready = true; if (session) await afterSignIn(); render(); })();
