@@ -96,7 +96,12 @@ async function sendOtp() {
   const d = ($('#ph').value || '').replace(/\D/g, '');
   if (!/^[6-9]\d{9}$/.test(d)) { S.err = 'Enter a valid 10-digit mobile number.'; return render(); }
   S.busy = true; S.err = ''; render();
-  try { await fn('otp-send', { phone:'+91' + d }); S.phone = '+91' + d; S.step = 'otp'; startWait(); }
+  try {
+    // only admin numbers may ask for an OTP here; for anyone else no SMS is sent
+    const { data:ok, error } = await sb.rpc('is_admin_phone', { p_phone:'+91' + d });
+    if (error) throw new Error('Setup is not finished yet. Run the admin setup SQL in Supabase.');
+    if (ok !== true) throw new Error('This number is not allowed to sign in here.');
+    await fn('otp-send', { phone:'+91' + d }); S.phone = '+91' + d; S.step = 'otp'; startWait(); }
   catch (e) { S.err = e.message; }
   S.busy = false; render();
 }
